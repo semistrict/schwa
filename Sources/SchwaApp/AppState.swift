@@ -29,6 +29,8 @@ final class AppState: ObservableObject {
     @Published var phase: EnginePhase = .loading
     @Published var audioLevel: Float = 0
     @Published var recordingElapsed: Double = 0
+    @Published var livePreviewIPA: String = ""
+    @Published var liveCompletedChunks: Int = 0
     @Published var history: [UtteranceItem] = []
     @Published var lastBannerMessage: String?
 
@@ -37,14 +39,8 @@ final class AppState: ObservableObject {
 
     @Published var pushToTalkKey: PushToTalkKey {
         didSet {
-            UserDefaults.standard.set(pushToTalkKey.rawValue, forKey: "schwa.hotkey")
+            UserDefaults.standard.set(pushToTalkKey.rawValue, forKey: "schwa.hotkey.v2")
             hotkeyMonitor.key = pushToTalkKey
-        }
-    }
-
-    @Published var outputFormat: OutputFormat {
-        didSet {
-            UserDefaults.standard.set(outputFormat.rawValue, forKey: "schwa.outputFormat")
         }
     }
 
@@ -68,6 +64,7 @@ final class AppState: ObservableObject {
 
     private var recognizer: PhoneRecognizer?
     private let recorder = AudioRecorder()
+    private var activeTranscriber: IncrementalTranscriber?
     private let hotkeyMonitor = HotkeyMonitor()
     private var recordingStartTime: Date?
     private var elapsedTimer: Timer?
@@ -80,8 +77,7 @@ final class AppState: ObservableObject {
 
     init() {
         let defaults = UserDefaults.standard
-        self.pushToTalkKey = PushToTalkKey(rawValue: defaults.string(forKey: "schwa.hotkey") ?? "") ?? .rightOption
-        self.outputFormat = OutputFormat(rawValue: defaults.string(forKey: "schwa.outputFormat") ?? "") ?? .slashes
+        self.pushToTalkKey = PushToTalkKey(rawValue: defaults.string(forKey: "schwa.hotkey.v2") ?? "") ?? .rightCommand
         self.insertPauses = defaults.object(forKey: "schwa.insertPauses") as? Bool ?? true
         self.autoPaste = defaults.object(forKey: "schwa.autoPaste") as? Bool ?? true
         self.restoreClipboard = defaults.object(forKey: "schwa.restoreClipboard") as? Bool ?? false
@@ -208,7 +204,7 @@ final class AppState: ObservableObject {
     }
 
     func beginRecording() {
-        guard recognizer != nil else { return }
+        guard let recognizer else { return }
         if case .recording = phase { return }
         if case .decoding = phase { return }
 
@@ -225,11 +221,28 @@ final class AppState: ObservableObject {
         }
         micAuthorized = true
 
+        var chunkConfig = IncrementalTranscriber.Config()
+        chunkConfig.insertPauses = self.insertPauses
+        let transcriber = IncrementalTranscriber(recognizer: recognizer, config: chunkConfig) { [weak self] progress in
+            Task { @MainActor [weak self] in
+                guard let self, case .recording = self.phase else { return }
+                self.liveCompletedChunks = progress.completedChunks
+                self.livePreviewIPA = progress.previewIPA
+                self.onHUDStateChange?()
+            }
+        }
+        self.activeTranscriber = transcriber
+        self.recorder.onAudioChunk = { samples, sr in
+            transcriber.append(samples: samples, sampleRate: sr)
+        }
+
         do {
             try recorder.start()
             recordingStartTime = Date()
             recordingElapsed = 0
             audioLevel = 0
+            livePreviewIPA = ""
+            liveCompletedChunks = 0
             lastBannerMessage = nil
             phase = .recording
             onStatusIconChange?()
@@ -243,6 +256,9 @@ final class AppState: ObservableObject {
                 }
             }
         } catch {
+            self.recorder.onAudioChunk = nil
+            transcriber.cancel()
+            self.activeTranscriber = nil
             lastBannerMessage = error.localizedDescription
             phase = .ready(modelName: loadedModelName, loadMs: loadedMs)
             onStatusIconChange?()
@@ -254,10 +270,15 @@ final class AppState: ObservableObject {
         guard case .recording = phase else { return }
         elapsedTimer?.invalidate()
         elapsedTimer = nil
+        recorder.onAudioChunk = nil
         _ = recorder.stop()
+        activeTranscriber?.cancel()
+        activeTranscriber = nil
         recordingStartTime = nil
         recordingElapsed = 0
         audioLevel = 0
+        livePreviewIPA = ""
+        liveCompletedChunks = 0
         phase = .ready(modelName: loadedModelName, loadMs: loadedMs)
         onStatusIconChange?()
         onHUDStateChange?()
@@ -267,13 +288,19 @@ final class AppState: ObservableObject {
         guard case .recording = phase else { return }
         elapsedTimer?.invalidate()
         elapsedTimer = nil
+        recorder.onAudioChunk = nil
         let audio = recorder.stop()
+        let transcriber = activeTranscriber
+        activeTranscriber = nil
         let heldSeconds = recordingStartTime.map { Date().timeIntervalSince($0) } ?? audio.durationSeconds
         recordingStartTime = nil
         audioLevel = 0
+        livePreviewIPA = ""
+        liveCompletedChunks = 0
 
         // Ignore brief accidental key taps (< 180ms)
-        guard heldSeconds >= 0.18, audio.durationSeconds >= 0.15, let recognizer else {
+        guard heldSeconds >= 0.18, audio.durationSeconds >= 0.15, let transcriber else {
+            transcriber?.cancel()
             phase = .ready(modelName: loadedModelName, loadMs: loadedMs)
             onStatusIconChange?()
             onHUDStateChange?()
@@ -284,20 +311,14 @@ final class AppState: ObservableObject {
         onStatusIconChange?()
         onHUDStateChange?()
 
-        let insertPauses = self.insertPauses
-        let outputFormat = self.outputFormat
         let autoPaste = self.autoPaste
         let restoreClipboard = self.restoreClipboard
 
         Task.detached(priority: .userInitiated) {
-            let result = recognizer.transcribe(
-                samples: audio.samples,
-                sampleRate: audio.sampleRate,
-                insertPauses: insertPauses
-            )
+            let result = await transcriber.finish()
 
             await MainActor.run {
-                let formatted = outputFormat.apply(to: result.ipa)
+                let formatted = IPAFormatting.wrap(result.ipa)
                 if !formatted.isEmpty {
                     let outcome = TextInjector.deliver(
                         formatted,

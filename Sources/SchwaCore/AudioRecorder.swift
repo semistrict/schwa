@@ -35,6 +35,7 @@ public final class AudioRecorder: @unchecked Sendable {
     private var isRecording = false
 
     public var onLevelUpdate: (@Sendable (Float) -> Void)?
+    public var onAudioChunk: (@Sendable ([Float], Int32) -> Void)?
 
     public init() {}
 
@@ -71,6 +72,8 @@ public final class AudioRecorder: @unchecked Sendable {
         lock.unlock()
 
         let levelCallback = onLevelUpdate
+        let chunkCallback = onAudioChunk
+        let sampleRate = Int32(inputFormat.sampleRate.rounded())
         inputNode.removeTap(onBus: 0)
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
             guard let self else { return }
@@ -106,13 +109,18 @@ public final class AudioRecorder: @unchecked Sendable {
             // Map RMS roughly to 0...1 for UI visualizer
             let normalized = min(1.0, max(0.0, (log10f(max(rms, 1e-5)) + 2.6) / 2.1))
 
+            var active = false
             self.lock.lock()
             if self.isRecording {
                 self.samples.append(contentsOf: mono)
+                active = true
             }
             self.lock.unlock()
 
-            levelCallback?(normalized)
+            if active {
+                levelCallback?(normalized)
+                chunkCallback?(mono, sampleRate)
+            }
         }
 
         do {

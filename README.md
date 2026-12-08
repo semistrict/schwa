@@ -20,14 +20,14 @@ Frontier LLMs don't need clean orthography. They already read the International 
 
 - **Multilingual & code-switching by default.** Powered by [PhoneticXEUS](https://huggingface.co/changelinglab/PhoneticXeus) (built on the XEUS speech encoder pretrained across **4,000+ languages**), mapping speech directly to 428 universal IPA phones with no language selector. Switch freely between English, Afrikaans, Spanish, German, Mandarin, or random CLI flags in a single sentence.
 - **No hallucinations on silence.** Non-autoregressive CTC has no language model to invent `"Thank you for watching!"` out of background noise.
-- **Fast & 100% local.** Runs natively on Apple Silicon via ONNX Runtime (~150–200 ms for a typical utterance, ~20× faster than real-time). No cloud API, no audio leaves your Mac.
-- **Zero-friction push-to-talk.** Lives in your menu bar as **`ə`**. Hold **Right `⌥`** (or `Fn` / `Right ⌘`) anywhere, speak, release — Schwa pastes the phonetic stream straight into your focused chat box.
+- **Fast & incremental, 100% local.** Runs natively on Apple Silicon via ONNX Runtime (~150–200 ms for a typical utterance, ~20× faster than real-time). Long recordings are chunked incrementally on natural pauses while you're still speaking so release stays snappy even after a long monologue. No cloud API, no audio leaves your Mac.
+- **Zero-friction push-to-talk.** Lives in your menu bar as **`ə`**. Hold **Right `⌘`** (configurable to `Right ⌥`, `Fn`, or `None` for click-only recording) anywhere, speak, release — Schwa pastes `/ipa/` straight into your focused chat box.
 - **Rhythmic pauses for free.** Derives natural phrase pauses (` ` / `|`) directly from CTC frame timestamps so unsegmented IPA stays easy for LLMs to parse.
 
 Example output pasted directly into an LLM chat:
 
 ```text
-[spoken IPA: ɪzðɪssəmθɪ̃ŋjukʰæ̃nəndə˞stæ̃naʊ]
+/ɪzðɪssəmθɪ̃ŋjukʰæ̃nəndə˞stæ̃naʊ/
 ```
 
 ---
@@ -37,8 +37,8 @@ Example output pasted directly into an LLM chat:
 Download the signed & notarized Apple Silicon DMG from [**Releases**](https://github.com/semistrict/schwa/releases), drag **Schwa.app** to `/Applications`, and launch it.
 
 1. On first launch, Schwa downloads the quantized `PhoneticXEUS` INT8 model (~582 MB) into `~/Library/Application Support/Schwa/Models/`.
-2. Click **`ə`** in your menu bar to grant **Microphone** access (and **Accessibility** for automatic `⌘V` pasting — without Accessibility, Schwa still copies the IPA to your clipboard).
-3. Focus any LLM chat input, hold **Right `⌥`**, speak, and release.
+2. Click **`ə`** in your menu bar to grant **Microphone** access (and **Accessibility** for automatic `⌘V` pasting — without Accessibility, Schwa still copies `/ipa/` to your clipboard).
+3. Focus any LLM chat input, hold **Right `⌘`** (or click the record button in the menu bar), speak, and release.
 
 ---
 

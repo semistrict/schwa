@@ -132,6 +132,9 @@ struct MenuBarPopoverView: View {
                 if isRecording {
                     Text(String(format: "Listening… %.1fs (click to stop)", state.recordingElapsed))
                         .font(.system(size: 12, weight: .medium))
+                } else if state.pushToTalkKey == .none {
+                    Text("Click to start recording")
+                        .font(.system(size: 12, weight: .medium))
                 } else {
                     Text("Hold \(state.pushToTalkKey.label) to talk — or click here")
                         .font(.system(size: 12, weight: .medium))
@@ -162,22 +165,7 @@ struct MenuBarPopoverView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 200)
-                .labelsHidden()
-            }
-
-            HStack {
-                Text("Format")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Picker("", selection: $state.outputFormat) {
-                    ForEach(OutputFormat.allCases) { fmt in
-                        Text(fmt.label).tag(fmt)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 200)
+                .frame(width: 222)
                 .labelsHidden()
             }
 
@@ -212,7 +200,11 @@ struct MenuBarPopoverView: View {
             }
 
             if state.history.isEmpty {
-                Text("Hold \(state.pushToTalkKey.label) anywhere and speak — Schwa emits universal IPA directly for your LLM.")
+                Text(
+                    state.pushToTalkKey == .none
+                        ? "Click above to record — Schwa emits /ipa/ directly for your LLM."
+                        : "Hold \(state.pushToTalkKey.label) anywhere and speak — Schwa emits /ipa/ directly for your LLM."
+                )
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 6)

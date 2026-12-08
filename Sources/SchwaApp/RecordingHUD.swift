@@ -28,6 +28,15 @@ private struct RecordingHUDView: View {
                 WaveformBars(level: state.audioLevel)
                     .frame(width: 44, height: 18)
 
+                if !state.livePreviewIPA.isEmpty {
+                    Text(String(state.livePreviewIPA.suffix(28)))
+                        .font(.system(size: 11.5, weight: .regular, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.head)
+                        .frame(maxWidth: 200, alignment: .leading)
+                }
+
                 Text(String(format: "%.1fs", state.recordingElapsed))
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
                     .foregroundStyle(.secondary)

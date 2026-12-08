@@ -1,32 +1,11 @@
 import COnnxRuntime
 import Foundation
 
-public enum OutputFormat: String, CaseIterable, Identifiable, Sendable {
-    case slashes = "slashes"
-    case llmTag = "llm_tag"
-    case raw = "raw"
-
-    public var id: String { rawValue }
-
-    public var label: String {
-        switch self {
-        case .slashes: return "/ipa/"
-        case .llmTag: return "[spoken IPA: …]"
-        case .raw: return "Raw IPA"
-        }
-    }
-
-    public func apply(to ipa: String) -> String {
+public enum IPAFormatting {
+    public static func wrap(_ ipa: String) -> String {
         let trimmed = ipa.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
-        switch self {
-        case .slashes:
-            return "/\(trimmed)/"
-        case .llmTag:
-            return "[spoken IPA: \(trimmed)]"
-        case .raw:
-            return trimmed
-        }
+        return "/\(trimmed)/"
     }
 }
 

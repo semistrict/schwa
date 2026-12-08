@@ -2,44 +2,54 @@ import AppKit
 import Foundation
 
 enum PushToTalkKey: String, CaseIterable, Identifiable {
+    case rightCommand = "right_command"
     case rightOption = "right_option"
     case fnKey = "fn"
-    case rightCommand = "right_command"
+    case none = "none"
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .rightOption: return "Right ⌥"
-        case .fnKey: return "Fn / 🌐"
         case .rightCommand: return "Right ⌘"
+        case .rightOption: return "Right ⌥"
+        case .fnKey: return "Fn"
+        case .none: return "None"
         }
     }
 
-    var keyCode: UInt16 {
+    var keyCode: UInt16? {
         switch self {
+        case .rightCommand: return 54
         case .rightOption: return 61
         case .fnKey: return 63
-        case .rightCommand: return 54
+        case .none: return nil
         }
     }
 
-    var modifierFlag: NSEvent.ModifierFlags {
+    var modifierFlag: NSEvent.ModifierFlags? {
         switch self {
+        case .rightCommand: return .command
         case .rightOption: return .option
         case .fnKey: return .function
-        case .rightCommand: return .command
+        case .none: return nil
         }
     }
 }
 
 @MainActor
 final class HotkeyMonitor {
-    var key: PushToTalkKey = .rightOption {
+    var key: PushToTalkKey = .rightCommand {
         didSet {
             if isPressed {
                 isPressed = false
+                pressedAt = nil
                 onCancel?()
+            }
+            if key == .none {
+                stop()
+            } else if globalFlagsMonitor == nil {
+                start()
             }
         }
     }
@@ -57,6 +67,7 @@ final class HotkeyMonitor {
 
     func start() {
         stop()
+        guard key != .none else { return }
 
         globalFlagsMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             Task { @MainActor [weak self] in
@@ -69,8 +80,8 @@ final class HotkeyMonitor {
             return event
         }
 
-        // If user presses a regular key shortly after holding the modifier (e.g. Right Option + E),
-        // cancel recording so normal macOS shortcuts/diacritics aren't hijacked.
+        // If user presses a regular key shortly after holding the modifier (e.g. Right Command + C),
+        // cancel recording so normal macOS shortcuts aren't hijacked.
         globalKeyDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.handleInterferingKeyDown()
@@ -93,13 +104,14 @@ final class HotkeyMonitor {
         globalKeyDownMonitor = nil
         localKeyDownMonitor = nil
         isPressed = false
+        pressedAt = nil
     }
 
     private func handleFlagsChanged(_ event: NSEvent) {
-        let targetKey = key
-        guard event.keyCode == targetKey.keyCode else { return }
+        guard let targetCode = key.keyCode, let targetFlag = key.modifierFlag else { return }
+        guard event.keyCode == targetCode else { return }
 
-        let nowDown = event.modifierFlags.contains(targetKey.modifierFlag)
+        let nowDown = event.modifierFlags.contains(targetFlag)
         if nowDown && !isPressed {
             isPressed = true
             pressedAt = Date()
